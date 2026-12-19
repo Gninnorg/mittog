@@ -17,6 +17,7 @@ En lille Node.js-server, der viser afgange fra Roskilde mod København H, Køben
 - Node.js 18 eller nyere, da serveren bruger den indbyggede `fetch`-funktion.
 - Netværksadgang til mittogs API.
 - En MQTT-broker, hvis MQTT-publicering skal bruges.
+- Docker og Docker Compose, hvis containerløsningen bruges.
 
 Projektet bruger [`mqtt`](https://www.npmjs.com/package/mqtt) som sin direkte npm-afhængighed.
 
@@ -38,6 +39,37 @@ PORT=8080 npm start
 ```
 
 Serveren har ingen indbygget login eller autentificering.
+
+## Docker Compose
+
+Docker-løsningen bygger kun Node-serveren. MQTT-brokeren skal findes i forvejen og være netværksmæssigt tilgængelig fra containeren.
+
+```bash
+docker compose up --build -d
+```
+
+Compose læser MQTT-værdierne fra shell-miljøet eller en lokal `.env`-fil i projektmappen. Et eksempel på en lokal fil er:
+
+```dotenv
+MQTT_HOST=mosquitto.local
+MQTT_PORT=1883
+MQTT_TLS=false
+MQTT_USER=mittog
+MQTT_PASSWORD=udskift-mig
+```
+
+Erstat placeholder-værdierne med dine egne. Opret `.env` lokalt, og commit den aldrig. Filen er også udeladt fra Docker build-conteksten via `.dockerignore`.
+
+Compose videresender kun de navngivne variabler til containeren. Værdierne krypteres ikke og kan ses via `docker inspect` for brugere med adgang til Docker, så beskyt både `.env`-filen og Docker-adgangen.
+
+Hvis brokeren kører på Docker-hosten, peger `localhost` inde i `.env` på selve containeren og ikke på hosten. Brug brokerens faktiske værtsnavn eller IP-adresse.
+
+Webserveren publiceres som standard kun på `127.0.0.1:3000`. Se loggene og stop løsningen med:
+
+```bash
+docker compose logs -f mittog
+docker compose down
+```
 
 ## HTTP-endpoints
 
