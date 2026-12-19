@@ -10,26 +10,31 @@ En lille Node.js-server, der viser afgange fra Roskilde mod København H, Køben
 - Viser forventet afgang, ankomst, rejsetid, forsinkelse, spor, vognantal og København-stops.
 - Markerer aflyste tog, forsinkelser og sporskift.
 - Opdaterer webtabellen i browseren hvert 30. sekund.
+- Publicerer valgfrit afgange til MQTT og Home Assistant, når `MQTT_HOST` er konfigureret.
 
 ## Krav
 
 - Node.js 18 eller nyere, da serveren bruger den indbyggede `fetch`-funktion.
 - Netværksadgang til mittogs API.
+- En MQTT-broker, hvis MQTT-publicering skal bruges.
 
-Projektet har ingen npm-afhængigheder.
+Projektet bruger [`mqtt`](https://www.npmjs.com/package/mqtt) som sin direkte npm-afhængighed.
 
 ## Kørsel
 
+Installér afhængighederne, og start serveren:
+
 ```bash
-node server.mjs
+npm ci
+npm start
 ```
 
-Åbn derefter [http://localhost:3000](http://localhost:3000).
+Brug `npm start` ved efterfølgende start. Åbn derefter [http://localhost:3000](http://localhost:3000).
 
 Porten kan ændres med miljøvariablen `PORT`:
 
 ```bash
-PORT=8080 node server.mjs
+PORT=8080 npm start
 ```
 
 Serveren har ingen indbygget login eller autentificering.
@@ -70,26 +75,63 @@ De væsentligste indstillinger står øverst i `server.mjs`:
 
 Vognantallet er et estimat baseret på `UnitId`. `MG` tælles som fire vogne, `MFA` og `MFB` som to vogne pr. enhed, mens øvrige enheder som udgangspunkt tælles som én vogn.
 
-## Home Assistant via MQTT — designforslag
+## MQTT og Home Assistant
 
-> Denne integration er ikke implementeret. Nedenstående er alene et forslag til en senere udvidelse.
+MQTT er deaktiveret som standard. Sæt `MQTT_HOST` for at aktivere publicering. Serverens web-side og HTTP-API fungerer uændret, uanset om MQTT er aktiveret.
 
-En mulig arkitektur er:
+### MQTT-konfiguration
 
-```text
-mittog.dk → Node-server → MQTT-broker → Home Assistant → Dashboard
+| Miljøvariabel | Standard | Beskrivelse |
+| --- | --- | --- |
+| `MQTT_HOST` | Ikke sat | Brokerens værtsnavn eller IP-adresse; aktiverer MQTT |
+| `MQTT_PORT` | `1883` | Brokerens port |
+| `MQTT_TLS` | `false` | Sæt til `true` eller `1` for `mqtts` |
+| `MQTT_USER` | Ikke sat | Valgfrit brugernavn |
+| `MQTT_PASSWORD` | Ikke sat | Valgfri adgangskode |
+| `MQTT_CLIENT_ID` | `mittog-roskilde-server` | MQTT-klientens ID |
+| `MQTT_BASE_TOPIC` | `mittog/roskilde` | Præfiks for data- og statusemner |
+| `MQTT_DISCOVERY_PREFIX` | `homeassistant` | Home Assistants Discovery-præfiks |
+| `MQTT_KEEPALIVE` | `60` | Keepalive i sekunder |
+| `MQTT_RECONNECT_PERIOD` | `5000` | Ventetid mellem genforbindelser i millisekunder |
+
+`MQTT_HOST` skal angives uden protokol. Brug `MQTT_TLS=true` i stedet for at skrive `mqtts://` i værtsnavnet. Et eksempel uden login er:
+
+```bash
+MQTT_HOST=mosquitto.local MQTT_PORT=1883 npm start
 ```
 
-Node-serveren kan publicere det seneste afgangssnapshot som JSON til `mittog/roskilde/departures`. En separat statuskanal kan bruge MQTT Last Will til at markere publisheren som `online` eller `offline`.
+Brug `MQTT_USER` og `MQTT_PASSWORD` via et secret-management-system, hvis brokeren kræver login.
 
-I Home Assistant kan dataene eksponeres gennem én MQTT-sensor:
+### Emner og publicering
 
-- Sensorens state kan være antallet af tog.
-- Afgangslisten kan ligge i sensorens attributter.
-- Et Markdown-kort med en Jinja-template kan omdanne attributterne til en tabel.
-- MQTT Discovery kan bruges til automatisk oprettelse af sensoren.
+| Emne | Indhold |
+| --- | --- |
+| `mittog/roskilde/departures` | Komplet afgangssnapshot som JSON |
+| `mittog/roskilde/status` | `online` eller `offline` |
+| `homeassistant/sensor/mittog_roskilde/config` | MQTT Discovery-konfiguration |
 
-Hvis kun den aktuelle tabel er nødvendig, kan sensoren udelades fra Recorder for at undgå unødig historik og databasevækst.
+Alle beskeder publiceres med QoS 1 og Retained. Publisheren bruger Last Will til `offline` ved et uventet forbindelsestab og publicerer selv `offline` ved kontrolleret nedlukning. Ved genforbindelse publiceres status, Discovery og det seneste snapshot igen.
+
+Payloaden indeholder `station`, `lastOk`, `trainCount` og `departures`. Hver afgang indeholder de felter, som tabellen bruger: `label`, `expected`, `minutesToDeparture`, `arrival`, `delayMinutes`, `track`, `trackChanged`, `cancelled`, `carriages` og `cphStops`.
+
+### Home Assistant
+
+MQTT Discovery opretter `sensor.mittog_roskilde`:
+
+- State er antallet af tog fra `trainCount`.
+- `departures`, `lastOk` og `station` er tilgængelige som attributter.
+- Sensoren bliver `unavailable`, når statusemnet er `offline`.
+- Et Markdown-kort med Jinja kan løbe gennem `state_attr('sensor.mittog_roskilde', 'departures')` og generere tabellen.
+
+Hvis kun den aktuelle tabel er nødvendig, kan sensoren udelades fra Recorder for at undgå unødig historik og databasevækst. Slå broker-persistence til, hvis retained beskeder også skal bevares ved en broker-genstart.
+
+### Tests
+
+```bash
+npm test
+```
+
+Testene bruger en falsk MQTT-klient og kræver derfor hverken broker eller netværksadgang.
 
 ## Datakilde og begrænsninger
 
