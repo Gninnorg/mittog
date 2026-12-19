@@ -212,7 +212,7 @@ const html = `<!doctype html>
   h1{font-size:1.4rem} .muted{color:#666;font-size:.85rem}
   table{border-collapse:collapse;width:100%;background:#fff;box-shadow:0 1px 3px #0002}
   th,td{padding:.5rem .7rem;border-bottom:1px solid #eee;text-align:left;font-size:.9rem}
-  th{background:#eee}
+  th{background:green;color:#fff}
   .cancel{color:#b00;text-decoration:line-through}
   .late{color:#c60}
   .kpi{display:inline-block;background:#fff;padding:.6rem 1rem;margin:.3rem .5rem .9rem 0;box-shadow:0 1px 3px #0002;border-radius:4px}
