@@ -215,15 +215,9 @@ const html = `<!doctype html>
   th{background:green;color:#fff}
   .cancel{color:#b00;text-decoration:line-through}
   .late{color:#c60}
-  .kpi{display:inline-block;background:#fff;padding:.6rem 1rem;margin:.3rem .5rem .9rem 0;box-shadow:0 1px 3px #0002;border-radius:4px}
-  .kpi b{font-size:1.3rem}
   details summary{cursor:pointer}
 </style></head><body>
 <h1>Alle tog fra Roskilde mod København</h1>
-<div>
-  <span class="kpi">Tog på tavlen: <b id="cnt">–</b></span>
-  <span class="kpi">Vogne i alt: <b id="vog">–</b></span>
-</div>
 <table><thead><tr>
 <th>Tog</th><th>Forventet afgang</th><th>Min til afgang</th><th>Ankomst</th><th>Rejsetid</th><th>Forsinkelse</th><th>Spor</th><th>Vogne</th><th>Stopper ved</th>
 </tr></thead><tbody id="rows"></tbody></table>
@@ -233,8 +227,6 @@ function dk(s){return s?new Date(s).toLocaleTimeString('da-DK',{timeZone:'Europe
 async function load(){
   const r=await fetch('/api/departures');
   const j=await r.json();
-  document.getElementById('cnt').textContent=j.departures.length;
-  document.getElementById('vog').textContent=j.departures.reduce((s,t)=>s+(t.carriages||0),0);
   document.getElementById('rows').innerHTML=j.departures.map(t=>
     '<tr class="'+(t.cancelled?'cancel':'')+'"><td>'+(t.label||t.number)+'</td><td>'+dk(t.expected)+'</td>'+
     '<td><b>'+t.minutesToDeparture+'</b></td>'+
