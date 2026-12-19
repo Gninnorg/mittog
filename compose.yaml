@@ -1,7 +1,27 @@
 services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: mittog-roskilde
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: "${TS_AUTHKEY:-}"
+      TS_STATE_DIR: "/var/lib/tailscale"
+      TS_ACCEPT_DNS: "false"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    ports:
+      - "127.0.0.1:3000:3000"
   mittog:
     build:
       context: .
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
     restart: unless-stopped
     init: true
     stop_grace_period: 10s
@@ -17,5 +37,6 @@ services:
       MQTT_DISCOVERY_PREFIX: "${MQTT_DISCOVERY_PREFIX:-homeassistant}"
       MQTT_KEEPALIVE: "${MQTT_KEEPALIVE:-60}"
       MQTT_RECONNECT_PERIOD: "${MQTT_RECONNECT_PERIOD:-5000}"
-    ports:
-      - "127.0.0.1:3000:3000"
+
+volumes:
+  tailscale-state:
