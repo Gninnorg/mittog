@@ -1,0 +1,10 @@
+node_modules
+.git
+.env
+.env.*
+test
+README.md
+compose.yaml
+compose.yml
+docker-compose.yaml
+docker-compose.yml

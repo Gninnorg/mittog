@@ -3,7 +3,7 @@
 // København Syd (NEL) og Østerport (KK) via mittog.dk, med vognantal,
 // mellemstop og sammensætning pr. tog.
 //
-// Kør:   node server.mjs   (Node 18+; ingen afhængigheder)
+// Kør:   npm start   (Node 18+; kræver npm-afhængigheder)
 // Åbn:   http://localhost:3000
 //
 // Datakilde: REST-endpoint https://api.mittog.dk/api/departure/RO/ som
@@ -17,6 +17,7 @@
 //   GET /api/raw          -> seneste rå snapshot fra mittog
 
 import http from 'node:http';
+import { createMqttClientPublisher, readMqttConfig } from './mqtt.mjs';
 
 const PORT = process.env.PORT || 3000;
 const STATION = 'RO';                   // Roskilde
@@ -188,6 +189,13 @@ let latest = { created: null, departures: [] };
 let rawLast = null;
 let lastOk = null;
 
+const mqttConfig = readMqttConfig(process.env);
+const mqttPublisher = mqttConfig ? createMqttClientPublisher(mqttConfig) : null;
+
+function currentSnapshot() {
+  return { station: STATION, lastOk, ...latest };
+}
+
 async function poll() {
   try {
     const res = await fetch(BOARD_URL, { headers: { Origin: 'https://mittog.dk' } });
@@ -195,12 +203,13 @@ async function poll() {
     rawLast = await res.json();
     latest = extractDepartures(rawLast);
     lastOk = new Date().toISOString();
+    if (mqttPublisher) await mqttPublisher.publishSnapshot(currentSnapshot());
   } catch (e) {
     console.error('Hentning fejlede:', e.message);
   }
 }
 poll();
-setInterval(poll, POLL_MS);
+const pollTimer = setInterval(poll, POLL_MS);
 
 // ---------- HTTP-server + web-UI ----------
 
@@ -244,7 +253,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   res.setHeader('content-type', 'application/json; charset=utf-8');
   if (url.pathname === '/api/departures') {
-    res.end(JSON.stringify({ station: STATION, lastOk, ...latest }));
+    res.end(JSON.stringify(currentSnapshot()));
   } else if (url.pathname === '/api/raw') {
     res.end(JSON.stringify(rawLast));
   } else {
@@ -253,3 +262,15 @@ const server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, () => console.log(`Kører på http://localhost:${PORT}`));
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearInterval(pollTimer);
+  server.close();
+  if (mqttPublisher) await mqttPublisher.close();
+  process.exit(0);
+}
+process.on('SIGINT', () => void shutdown());
+process.on('SIGTERM', () => void shutdown());

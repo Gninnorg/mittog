@@ -1,0 +1,16 @@
+{
+  "name": "mittog-roskilde",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mqtt": "^5.18.0"
+  }
+}
